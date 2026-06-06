@@ -439,7 +439,7 @@ canvas{display:block}
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
   <!-- Microsoft Authentication Library for OneDrive Sync -->
-  <script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.0/lib/msal-browser.min.js"></script>
 <script>
 // ── APP VERSION & BUILD INFO ──────────────────────────────
 const APP_VERSION='2.1.1';
@@ -6242,16 +6242,19 @@ function fbSetDisplayName(name){
 function initMSAL(){
   if(!_odClientId)return false;
   try{
-    _msalApp=new msal.PublicClientApplication({
+    const cfg={
       auth:{
         clientId:_odClientId,
         authority:'https://login.microsoftonline.com/common',
         redirectUri:window.location.href.split('#')[0].split('?')[0],
       },
       cache:{cacheLocation:'localStorage',storeAuthStateInCookie:false},
-    });
+    };
+    _msalApp=new msal.PublicClientApplication(cfg);
+    // MSAL 3.x requires initialize() before use
+    if(_msalApp.initialize)_msalApp.initialize().catch(()=>{});
     // Restore previous account
-    const accounts=_msalApp.getAllAccounts();
+    const accounts=_msalApp.getAllAccounts?_msalApp.getAllAccounts():[];
     if(accounts.length>0){
       _odAccount=accounts[0];
       _odLastSync=localStorage.getItem('pm_od_lastsync')||null;
@@ -6266,6 +6269,8 @@ async function connectOneDrive(){
   if(!initMSAL()){showToast('MSAL init failed — check Client ID','error');return;}
   try{
     odSetStatus('connecting','Connecting to Microsoft...');
+    // MSAL 3.x: must await initialize() before calling loginPopup
+    if(_msalApp.initialize)await _msalApp.initialize();
     const resp=await _msalApp.loginPopup({scopes:OD_SCOPES,prompt:'select_account'});
     _odAccount=resp.account;
     localStorage.setItem('pm_od_autosync','true');
@@ -6440,15 +6445,18 @@ const SP_SCOPES = ['https://graph.microsoft.com/Sites.ReadWrite.All', 'User.Read
 function initSpMSAL() {
   if (!_spClientId) return false;
   try {
-    _spMsalApp = new msal.PublicClientApplication({
+    const cfg = {
       auth: {
         clientId: _spClientId,
         authority: 'https://login.microsoftonline.com/' + (_spTenantId || 'common'),
         redirectUri: window.location.href.split('#')[0].split('?')[0],
       },
       cache: { cacheLocation: 'localStorage', storeAuthStateInCookie: false },
-    });
-    const accounts = _spMsalApp.getAllAccounts();
+    };
+    _spMsalApp = new msal.PublicClientApplication(cfg);
+    // MSAL 3.x requires initialize() before use
+    if (_spMsalApp.initialize) _spMsalApp.initialize().catch(()=>{});
+    const accounts = _spMsalApp.getAllAccounts ? _spMsalApp.getAllAccounts() : [];
     if (accounts.length > 0) {
       _spAccount = accounts[0];
       _spConnected = true;
@@ -6543,6 +6551,8 @@ async function connectSharePoint() {
   if (!initSpMSAL()) { showToast('MSAL init failed — check Client ID', 'error'); return; }
   try {
     spSetStatus('connecting', 'Signing in to Microsoft 365...');
+    // MSAL 3.x: must await initialize() before calling loginPopup
+    if (_spMsalApp.initialize) await _spMsalApp.initialize();
     const resp = await _spMsalApp.loginPopup({ scopes: SP_SCOPES, prompt: 'select_account' });
     _spAccount = resp.account;
     _spConnected = true;
